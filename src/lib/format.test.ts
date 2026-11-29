@@ -32,9 +32,9 @@ describe('exact token presentation', () => {
     )
   })
 
-  it('links trading pairs to Avalanche pools', () => {
-    expect(uniswap(`0x${'a'.repeat(40)}`)).toBe(
-      `https://app.uniswap.org/explore/pools/avalanche/0x${'a'.repeat(40)}`,
+  it('links trading pairs to their Avalanche positions', () => {
+    expect(uniswap('90914')).toBe(
+      'https://app.uniswap.org/positions/v3/avalanche/90914',
     )
   })
 })

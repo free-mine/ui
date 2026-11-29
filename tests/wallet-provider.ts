@@ -180,7 +180,10 @@ export async function installWallet(page: Page, snapshot: PublicSnapshot) {
           return encodeFunctionResult({
             abi,
             functionName: 'symbol',
-            result: 'USDC',
+            result:
+              snapshot.portfolio.balances.find(
+                token => token.address.toLowerCase() === tx.to.toLowerCase(),
+              )?.symbol ?? 'USDT',
           })
         case 'allowance':
           return encodeFunctionResult({

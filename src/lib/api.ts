@@ -263,4 +263,4 @@ export function createApiClient(
   }
 }
 
-export const api = createApiClient(import.meta.env.VITE_API_BASE_URL ?? '')
+export const api = createApiClient('')

@@ -1,434 +1,171 @@
-import { useState } from 'react'
-import { Download, Search } from 'lucide-react'
-
-import { api } from '../lib/api'
 import {
   claimPayout,
   date,
   dollarDecimals,
-  errorMessage,
   explorer,
-  ZERO_ADDRESS,
+  shortAddress,
 } from '../lib/format'
-import type { ApiStatus, PublicSnapshot } from '../lib/types'
+import type { PublicSnapshot } from '../lib/types'
 import { Address, Amount, Empty, ExternalLink, Panel } from './ui'
 
-export function FundData({
-  data,
-  status,
-}: {
-  data: PublicSnapshot
-  status: ApiStatus | null
-}) {
-  const [search, setSearch] = useState('')
-  const [limit, setLimit] = useState(10)
-  const [downloading, setDownloading] = useState(false)
-  const [downloadError, setDownloadError] = useState<string | null>(null)
+const successorNames: Record<string, string> = {
+  '0x8a021c8f718f01fa3f6a86db2d06ec14bbd51c96': 'Андрей Тузов',
+  '0x4563b78ff3663ebad8b20d77b343a20468b54717': 'Владислав Бобырев',
+  '0xbe053740c915872944ffc7a8aaec9494a9b13c5c': 'Роман Тютюнник',
+  '0xdc2d9bf40e1b94a37daa0734254aaffe333b8f96': 'Сергей Николаев',
+}
+
+export function FundData({ data }: { data: PublicSnapshot }) {
   const { chain, fund } = data
-  const holders = Object.entries(fund.magicOre.holders).filter(([address]) =>
-    address.toLowerCase().includes(search.toLowerCase()),
-  )
+  const { symbol, decimals } = fund.magicOre
+  const successors = Object.entries(fund.oreVein.successors)
+  const holders = Object.entries(fund.magicOre.holders)
+    .filter(([, balance]) => BigInt(balance) > 0n)
+    .sort(([firstAddress, first], [secondAddress, second]) => {
+      const firstBalance = BigInt(first)
+      const secondBalance = BigInt(second)
+      return firstBalance === secondBalance
+        ? firstAddress.localeCompare(secondAddress)
+        : firstBalance > secondBalance
+          ? -1
+          : 1
+    })
+    .slice(0, 10)
   const claims = Object.values(fund.freeMine.claims)
-  const download = async () => {
-    setDownloading(true)
-    setDownloadError(null)
-    try {
-      const blob = await api.getBackup()
-      const url = URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = 'free-mine-backup.json.gz'
-      link.click()
-      window.setTimeout(() => URL.revokeObjectURL(url), 1_000)
-    } catch (error) {
-      setDownloadError(errorMessage(error))
-    } finally {
-      setDownloading(false)
-    }
-  }
+  const locked = claims.reduce(
+    (sum, claim) => sum + BigInt(claim.oreAmount),
+    0n,
+  )
+  const total = BigInt(fund.magicOre.totalSupply)
+  const unlocked = total > locked ? total - locked : 0n
+  const lockedPercent =
+    total > 0n ? Number((locked * 10_000n) / total) / 100 : 0
+  const ratioWidth = Math.min(100, lockedPercent)
+
   return (
     <>
-      <div className="section-intro">
-        <p>Публичный снимок фонда и параметры контрактов</p>
-        <button
-          className="button secondary"
-          onClick={() => void download()}
-          disabled={downloading}
-        >
-          <Download size={16} />
-          {downloading ? 'Скачивание…' : 'Скачать снимок'}
-        </button>
-      </div>
-      {downloadError && (
-        <p className="notice error" role="alert">
-          {downloadError}
-        </p>
-      )}
-      <div className="two-columns">
-        <Panel title="Контракты">
-          <dl className="definition-list">
-            <div>
-              <dt>MagicOre · {fund.magicOre.name}</dt>
-              <dd>
-                <Address value={chain.magicOre} />
-              </dd>
-            </div>
-            <div>
-              <dt>FreeMine</dt>
-              <dd>
-                <Address value={chain.freeMine} />
-              </dd>
-            </div>
-            <div>
-              <dt>OreVein</dt>
-              <dd>
-                <Address value={chain.oreVein} />
-              </dd>
-            </div>
-            <div>
-              <dt>Текущий доллар · {fund.freeMine.dollar.decimals} знаков</dt>
-              <dd>
-                <Address value={fund.freeMine.dollar.address} />
-              </dd>
-            </div>
-            <div>
-              <dt>Транзакция развёртывания</dt>
-              <dd>
-                <ExternalLink href={explorer(chain.deploymentTx, 'tx')}>
-                  В обозревателе
-                </ExternalLink>
-              </dd>
-            </div>
-            <div>
-              <dt>Сеть</dt>
-              <dd>Avalanche C-Chain · {chain.chainId}</dd>
-            </div>
-            <div>
-              <dt>
-                Токен {fund.magicOre.symbol} · {fund.magicOre.decimals} знаков
-              </dt>
-              <dd>
-                <Amount
-                  value={fund.magicOre.totalSupply}
-                  symbol={fund.magicOre.symbol}
-                />
-              </dd>
-            </div>
-            <div>
-              <dt>
-                Цена входа · обновлена {date(fund.freeMine.priceUpdatedAt)}
-              </dt>
-              <dd>
-                $<Amount value={fund.freeMine.entryPrice} places={6} />
-              </dd>
-            </div>
-          </dl>
+      <div className="fund-members">
+        <Panel title="Преемники" className="successors-panel">
+          {successors.length ? (
+            <ul className="successors-list">
+              {successors.map(([address, claimableAt]) => (
+                <li className="successor" key={address}>
+                  <span className="successor-name">
+                    <strong>
+                      {successorNames[address.toLowerCase()] ??
+                        shortAddress(address)}
+                    </strong>
+                    <ExternalLink
+                      href={explorer(address)}
+                      className="successor-link"
+                    >
+                      <span className="sr-only">
+                        Адрес {address} на Snowtrace
+                      </span>
+                    </ExternalLink>
+                  </span>
+                  <span
+                    className="successor-date numeric"
+                    title={`Может вступить в должность с ${date(claimableAt, false)}`}
+                  >
+                    {date(claimableAt, false)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <Empty>Преемники не назначены</Empty>
+          )}
         </Panel>
-        <Panel title="Обновление данных">
-          <dl className="definition-list">
-            <div>
-              <dt>Состояние</dt>
-              <dd>
-                {status
-                  ? status.running
-                    ? 'Синхронизация'
-                    : status.lastError
-                      ? 'Ошибка синхронизации'
-                      : 'Ожидание следующего обновления'
-                  : 'Статус недоступен'}
-              </dd>
+        <Panel
+          title="Держатели MagicOre · топ-10"
+          className="holders-panel"
+          aside={
+            <ExternalLink
+              href={`https://snowtrace.io/token/${chain.magicOre}/balances`}
+            >
+              Все держатели на Snowtrace
+            </ExternalLink>
+          }
+        >
+          {holders.length ? (
+            <div className="table-wrap">
+              <table className="holders-table">
+                <thead>
+                  <tr>
+                    <th>Адрес</th>
+                    <th className="align-right">Баланс {symbol}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {holders.map(([address, balance]) => (
+                    <tr key={address}>
+                      <td>
+                        <Address value={address} full />
+                      </td>
+                      <td className="align-right">
+                        <Amount
+                          value={balance}
+                          decimals={decimals}
+                          places={6}
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-            <div>
-              <dt>Снимок от</dt>
-              <dd>{date(data.updatedAt)}</dd>
-            </div>
-            <div>
-              <dt>Блок снимка</dt>
-              <dd>
-                <ExternalLink
-                  href={explorer(String(data.block.number), 'block')}
-                >
-                  {data.block.number.toLocaleString('ru-RU')}
-                </ExternalLink>
-              </dd>
-            </div>
-            <div>
-              <dt>Время блока</dt>
-              <dd>{date(data.block.timestamp)}</dd>
-            </div>
-            <div>
-              <dt>Хеш блока</dt>
-              <dd className="break-word numeric">{data.block.hash}</dd>
-            </div>
-            <div>
-              <dt>Последняя попытка</dt>
-              <dd>{date(status?.lastAttemptAt ?? null)}</dd>
-            </div>
-            <div>
-              <dt>Интервал сервера</dt>
-              <dd>{status ? `${status.intervalMs / 1_000} сек` : '—'}</dd>
-            </div>
-            <div>
-              <dt>Формат снимка</dt>
-              <dd>{data.format}</dd>
-            </div>
-            {status?.block && (
-              <div>
-                <dt>Блок в статусе сервера</dt>
-                <dd>
-                  <ExternalLink href={explorer(status.block.hash, 'block')}>
-                    {status.block.number.toLocaleString('ru-RU')}
-                  </ExternalLink>{' '}
-                  · {date(status.block.timestamp)}
-                </dd>
-              </div>
-            )}
-            {status?.updatedAt && (
-              <div>
-                <dt>Обновление в статусе сервера</dt>
-                <dd>{date(status.updatedAt)}</dd>
-              </div>
-            )}
-          </dl>
-          {status?.lastError && (
-            <p className="notice error break-word">{status.lastError}</p>
+          ) : (
+            <Empty>Держателей пока нет</Empty>
           )}
         </Panel>
       </div>
-      <Panel title="Управление фондом">
-        <div className="two-columns governance">
-          <dl className="definition-list">
+      <Panel
+        title="Активные заявки"
+        className="claims-panel"
+        aside={<span className="tag">{claims.length}</span>}
+      >
+        <div className="claims-summary">
+          <dl className="claims-totals">
             <div>
-              <dt>Владелец OreVein</dt>
+              <dt>В заявках</dt>
               <dd>
-                <Address value={fund.oreVein.owner} />
+                <Amount value={locked} decimals={decimals} symbol={symbol} />
+                <span className="muted">
+                  {' '}
+                  · {lockedPercent.toLocaleString('ru-RU')}%
+                </span>
               </dd>
             </div>
             <div>
-              <dt>Владелец FreeMine</dt>
+              <dt>Вне заявок</dt>
               <dd>
-                <Address value={fund.freeMine.owner} />
-              </dd>
-            </div>
-            <div>
-              <dt>Владелец MagicOre</dt>
-              <dd>
-                <Address value={fund.magicOre.owner} />
-              </dd>
-            </div>
-            <div>
-              <dt>Предложенный владелец OreVein</dt>
-              <dd>
-                {fund.oreVein.pendingOwner === ZERO_ADDRESS ? (
-                  'Не назначен'
-                ) : (
-                  <Address value={fund.oreVein.pendingOwner} />
-                )}
-              </dd>
-            </div>
-            <div>
-              <dt>FreeMine в OreVein</dt>
-              <dd>
-                <Address value={fund.oreVein.freeMine} />
-              </dd>
-            </div>
-            <div>
-              <dt>MagicOre в FreeMine</dt>
-              <dd>
-                <Address value={fund.freeMine.magicOre} />
-              </dd>
-            </div>
-            <div>
-              <dt>Метаданные контракта</dt>
-              <dd className="break-word">
-                {fund.oreVein.contractURI ? (
-                  /^https?:\/\//i.test(fund.oreVein.contractURI) ? (
-                    <ExternalLink href={fund.oreVein.contractURI}>
-                      Открыть метаданные
-                    </ExternalLink>
-                  ) : (
-                    fund.oreVein.contractURI
-                  )
-                ) : (
-                  'Не заданы'
-                )}
+                <Amount value={unlocked} decimals={decimals} symbol={symbol} />
+                <span className="muted">
+                  {' '}
+                  ·{' '}
+                  {(total > 0n ? 100 - lockedPercent : 0).toLocaleString(
+                    'ru-RU',
+                    { maximumFractionDigits: 2 },
+                  )}
+                  %
+                </span>
               </dd>
             </div>
           </dl>
-          <div>
-            <h3>Администраторы</h3>
-            {fund.oreVein.admins.length ? (
-              <ul className="address-list">
-                {fund.oreVein.admins.map(address => (
-                  <li key={address}>
-                    <Address value={address} />
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="muted">Не назначены</p>
-            )}
-            <h3>Преемники</h3>
-            {Object.keys(fund.oreVein.successors).length ? (
-              <dl className="definition-list">
-                {Object.entries(fund.oreVein.successors).map(
-                  ([address, timestamp]) => (
-                    <div key={address}>
-                      <dt>
-                        <Address value={address} />
-                      </dt>
-                      <dd>{date(timestamp)}</dd>
-                    </div>
-                  ),
-                )}
-              </dl>
-            ) : (
-              <p className="muted">Не назначены</p>
-            )}
-            <p className="panel-note">
-              С указанного времени преемник может запросить права
-              администратора. Владелец фонда при этом не меняется.
-            </p>
+          <div className="claims-ratio" aria-hidden="true">
+            <span style={{ width: `${ratioWidth}%` }} />
+            <span style={{ width: `${total > 0n ? 100 - ratioWidth : 0}%` }} />
           </div>
         </div>
-      </Panel>
-      <Panel
-        title="Держатели MagicOre"
-        aside={
-          <span className="tag">
-            {Object.keys(fund.magicOre.holders).length} адресов
-          </span>
-        }
-      >
-        <label className="search">
-          <Search size={17} />
-          <input
-            value={search}
-            onChange={event => {
-              setSearch(event.target.value)
-              setLimit(10)
-            }}
-            placeholder="Поиск по адресу"
-            aria-label="Поиск держателя по адресу"
-          />
-        </label>
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Адрес</th>
-                <th className="align-right">Баланс {fund.magicOre.symbol}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {holders.slice(0, limit).map(([address, balance]) => (
-                <tr key={address}>
-                  <td>
-                    <Address value={address} full />
-                    {address.toLowerCase() === chain.freeMine.toLowerCase() && (
-                      <span className="tag">FreeMine · включая заявки</span>
-                    )}
-                  </td>
-                  <td className="align-right">
-                    <Amount value={balance} places={6} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        {holders.length === 0 && (
-          <Empty>{search ? 'Адрес не найден' : 'Держателей пока нет'}</Empty>
-        )}
-        {holders.length > limit && (
-          <button
-            className="button secondary show-more"
-            onClick={() => setLimit(value => value + 50)}
-          >
-            Показать ещё · {holders.length - limit}
-          </button>
-        )}
-      </Panel>
-      <Panel
-        title="Смены вывода"
-        aside={
-          <span className="tag">Текущая № {fund.freeMine.currentShiftId}</span>
-        }
-      >
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Смена</th>
-                <th>Статус</th>
-                <th>MagicOre в заявках</th>
-                <th>Цена выплаты</th>
-                <th>Доллар смены</th>
-                <th>Финансирование</th>
-                <th>Последняя заявка</th>
-              </tr>
-            </thead>
-            <tbody>
-              {Object.entries(fund.freeMine.shifts).map(([id, shift]) => (
-                <tr key={id}>
-                  <td>#{id}</td>
-                  <td>
-                    <span className={`tag ${shift.funded ? 'positive' : ''}`}>
-                      {shift.funded
-                        ? 'Профинансирована'
-                        : id === fund.freeMine.currentShiftId
-                          ? 'Открыта'
-                          : 'Не профинансирована'}
-                    </span>
-                  </td>
-                  <td>
-                    <Amount value={shift.oreAmount} />
-                  </td>
-                  <td>
-                    {shift.funded ? (
-                      <>
-                        $<Amount value={shift.price} places={6} />
-                      </>
-                    ) : (
-                      '—'
-                    )}
-                  </td>
-                  <td>
-                    {shift.funded ? (
-                      <>
-                        <Address value={shift.dollar} />
-                        <small className="block muted">
-                          Масштаб: {shift.dollarScale}
-                        </small>
-                      </>
-                    ) : (
-                      '—'
-                    )}
-                  </td>
-                  <td>{date(shift.fundedAt)}</td>
-                  <td>#{shift.currentClaimId}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <p className="panel-note">
-          Сервер хранит текущую, предыдущую смену и более ранние смены с
-          активными заявками
-        </p>
-      </Panel>
-      <Panel
-        title="Все активные заявки"
-        aside={<span className="tag">{claims.length}</span>}
-      >
         {claims.length ? (
           <div className="table-wrap">
-            <table>
+            <table className="claims-table">
               <thead>
                 <tr>
                   <th>Смена / заявка</th>
                   <th>Участник</th>
-                  <th>MagicOre</th>
+                  <th>{symbol}</th>
                   <th>К выплате</th>
                 </tr>
               </thead>
@@ -447,22 +184,26 @@ export function FundData({
                         <Address value={claim.miner} />
                       </td>
                       <td>
-                        <Amount value={claim.oreAmount} />
+                        <Amount value={claim.oreAmount} decimals={decimals} />
                       </td>
                       <td>
-                        {shift?.funded && precision !== null ? (
-                          <>
-                            <Amount
-                              value={claimPayout(
-                                claim.oreAmount,
-                                shift.price,
-                                shift.dollarScale,
-                              )}
-                              decimals={precision}
-                              places={6}
-                            />
-                            <Address value={shift.dollar} />
-                          </>
+                        {shift?.funded ? (
+                          precision !== null ? (
+                            <>
+                              <Amount
+                                value={claimPayout(
+                                  claim.oreAmount,
+                                  shift.price,
+                                  shift.dollarScale,
+                                )}
+                                decimals={precision}
+                                places={6}
+                              />
+                              <Address value={shift.dollar} />
+                            </>
+                          ) : (
+                            'Сумма недоступна'
+                          )
                         ) : (
                           'Ожидает финансирования'
                         )}

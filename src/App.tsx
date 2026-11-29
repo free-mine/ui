@@ -1,67 +1,27 @@
 import { useEffect, useState } from 'react'
 import {
   Activity,
-  ArrowUpRight,
-  ChevronRight,
   Database,
-  Layers3,
-  LayoutDashboard,
   LogOut,
   RefreshCw,
   Wallet,
   WifiOff,
 } from 'lucide-react'
 
-import { Account } from './components/account'
+import { PurchaseWidget } from './components/account'
+import { BackupDownload } from './components/backup-download'
 import { FundData } from './components/fund-data'
-import { Overview } from './components/overview'
 import { Portfolio } from './components/portfolio'
 import { BrandMark, ExternalLink, Modal } from './components/ui'
 import { date, shortAddress } from './lib/format'
 import { useSnapshot } from './lib/use-snapshot'
 import { useWallet } from './lib/use-wallet'
 
-const pages = [
-  {
-    id: 'overview',
-    label: 'Обзор фонда',
-    title: 'Капитал в работе',
-    description: 'Состояние Free Mine и активы фонда в Avalanche',
-    icon: LayoutDashboard,
-  },
-  {
-    id: 'account',
-    label: 'Мой кошелёк',
-    title: 'Мой кошелёк',
-    description: 'Ваши токены, покупки и заявки на вывод',
-    icon: Wallet,
-  },
-  {
-    id: 'portfolio',
-    label: 'Размещение капитала',
-    title: 'Размещение капитала',
-    description: 'Активы OreVein в протоколах и на балансе',
-    icon: Layers3,
-  },
-  {
-    id: 'data',
-    label: 'Данные фонда',
-    title: 'Данные фонда',
-    description: 'Контракты, участники и публичные реестры',
-    icon: Database,
-  },
-] as const
-type Page = (typeof pages)[number]['id']
-const currentPage = (): Page =>
-  pages.find(page => `#${page.id}` === window.location.hash)?.id ?? 'overview'
-
 export default function App() {
-  const [page, setPage] = useState<Page>(currentPage)
   const [walletPicker, setWalletPicker] = useState(false)
   const [now, setNow] = useState(Date.now)
   const { snapshot, status, error, loading, refresh } = useSnapshot()
   const wallet = useWallet(snapshot?.chain.freeMine)
-  const selected = pages.find(item => item.id === page) ?? pages[0]
   const stale =
     snapshot &&
     now - Date.parse(snapshot.updatedAt) >
@@ -69,18 +29,9 @@ export default function App() {
   const degraded = !!error || !!status?.lastError || stale
 
   useEffect(() => {
-    const onHash = () => setPage(currentPage())
-    window.addEventListener('hashchange', onHash)
     const timer = window.setInterval(() => setNow(Date.now()), 30_000)
-    return () => {
-      window.removeEventListener('hashchange', onHash)
-      window.clearInterval(timer)
-    }
+    return () => window.clearInterval(timer)
   }, [])
-
-  const navigate = (next: Page) => {
-    window.location.hash = next
-  }
 
   return (
     <div className="app-shell">
@@ -94,76 +45,38 @@ export default function App() {
       >
         К содержимому
       </a>
-      <aside className="sidebar">
-        <a
-          className="brand"
-          href="#overview"
-          aria-label="Free Mine — обзор фонда"
-        >
-          <span className="brand-mark">
-            <BrandMark />
-          </span>
-          <span>
-            free mine<span className="brand-caption">ИНВЕСТИЦИОННЫЙ ФОНД</span>
-          </span>
-        </a>
-        <span className="nav-caption">ЛИЧНЫЙ КАБИНЕТ</span>
-        <nav aria-label="Основная навигация">
-          {pages.map(item => (
-            <a
-              key={item.id}
-              className={item.id === page ? 'nav-item active' : 'nav-item'}
-              href={`#${item.id}`}
-              aria-current={item.id === page ? 'page' : undefined}
-            >
-              <item.icon size={19} />
-              <span>{item.label}</span>
-              {item.id === page && (
-                <ChevronRight size={15} className="nav-arrow" />
-              )}
-            </a>
-          ))}
-        </nav>
-        <div className="sidebar-bottom">
-          <div className="network-card">
-            <span className="avalanche-mark">Λ</span>
-            <div>
-              <strong>Avalanche</strong>
-              <span>C-Chain · 43114</span>
-            </div>
-            <span className="connection-dot" />
-          </div>
-          <ExternalLink href="https://github.com/free-mine">
-            Исходный код фонда
-          </ExternalLink>
-          <div className="sidebar-wordmark" aria-hidden="true">
-            FM<span>®</span>
-          </div>
-        </div>
-      </aside>
       <div className="main-shell">
         <header className="topbar">
-          <div className="breadcrumb">
-            <span>Free Mine</span>
-            <ChevronRight size={13} />
-            <strong>{selected.label}</strong>
-          </div>
-          <div className="topbar-actions">
-            <span className="network-pill">
-              <span className="connection-dot" />
-              Avalanche C-Chain
+          <a
+            className="brand"
+            href="#main-content"
+            aria-label="Free Mine — Фонд"
+          >
+            <span className="brand-mark">
+              <BrandMark />
             </span>
-            <button
-              className="button primary wallet-button"
-              onClick={() =>
-                wallet.session ? navigate('account') : setWalletPicker(true)
-              }
-            >
-              <Wallet size={16} />
-              {wallet.session
-                ? shortAddress(wallet.session.account)
-                : 'Подключить кошелёк'}
-            </button>
+            <span>free mine</span>
+          </a>
+          <div className="topbar-actions">
+            <span className="network-pill">Avalanche C-Chain</span>
+            {wallet.session ? (
+              <a
+                className="button secondary wallet-button"
+                href="#purchase"
+                title={wallet.session.account}
+              >
+                <Wallet size={16} />
+                {shortAddress(wallet.session.account)}
+              </a>
+            ) : (
+              <button
+                className="button primary wallet-button"
+                onClick={() => setWalletPicker(true)}
+              >
+                <Wallet size={16} />
+                Подключить кошелёк
+              </button>
+            )}
             {wallet.session && (
               <button
                 className="icon-button"
@@ -177,23 +90,7 @@ export default function App() {
         </header>
         <main id="main-content" className="main-content" tabIndex={-1}>
           <div className="page-heading">
-            <div>
-              <span className="eyebrow">
-                FREE MINE /{' '}
-                {String(pages.indexOf(selected) + 1).padStart(2, '0')}
-              </span>
-              <h1>{selected.title}</h1>
-              <p>{selected.description}</p>
-            </div>
-            <button
-              className="icon-button refresh-button"
-              aria-label="Обновить данные"
-              title="Обновить данные"
-              onClick={() => void refresh()}
-              disabled={loading}
-            >
-              <RefreshCw size={19} className={loading ? 'spin' : ''} />
-            </button>
+            <h1>Фонд Free Mine</h1>
           </div>
           <div
             className={`sync-line ${degraded ? 'degraded' : ''}`}
@@ -202,16 +99,12 @@ export default function App() {
             <Activity size={14} />
             <span>
               {snapshot
-                ? `Снимок от ${date(snapshot.updatedAt)}`
+                ? `Данные актуальны на ${date(snapshot.updatedAt)}`
                 : loading
-                  ? 'Загрузка состояния фонда…'
+                  ? 'Загрузка состояния Фонда…'
                   : 'Нет доступного снимка'}
             </span>
-            {snapshot && (
-              <span className="block-label">
-                Блок {snapshot.block.number.toLocaleString('ru-RU')}
-              </span>
-            )}
+            {snapshot && <BackupDownload />}
             {status?.running && (
               <span className="tag">Сервер обновляет данные</span>
             )}
@@ -258,7 +151,7 @@ export default function App() {
                 <span className="unavailable-icon">
                   <Database size={30} />
                 </span>
-                <h2>Данные фонда пока недоступны</h2>
+                <h2>Данные Фонда пока недоступны</h2>
                 <p>
                   Дождитесь завершения синхронизации сервера или повторите
                   запрос
@@ -267,41 +160,30 @@ export default function App() {
                   className="button primary"
                   onClick={() => void refresh()}
                 >
-                  Повторить загрузку <ArrowUpRight size={17} />
+                  Повторить загрузку
                 </button>
               </section>
             ))}
           {snapshot && (
             <>
-              {page === 'overview' && (
-                <Overview
-                  data={snapshot}
-                  onPortfolio={() => navigate('portfolio')}
-                  onAccount={() => navigate('account')}
-                />
-              )}
-              <div hidden={page !== 'account'}>
-                <Account
+              <div className="fund-overview">
+                <PurchaseWidget
                   key={`${wallet.session?.account ?? 'disconnected'}:${wallet.chainId}:${snapshot.chain.freeMine}`}
                   data={snapshot}
                   wallet={wallet}
-                  onConnect={() => setWalletPicker(true)}
                   onRefresh={refresh}
                 />
+                <Portfolio data={snapshot} />
               </div>
-              {page === 'portfolio' && <Portfolio data={snapshot} />}
-              {page === 'data' && <FundData data={snapshot} status={status} />}
+              <FundData data={snapshot} />
             </>
           )}
         </main>
         <footer className="footer">
-          <span>
-            Free Mine <span className="footer-separator">/</span> Avalanche
-            C-Chain
-          </span>
-          <span>
-            Проверяемые данные сети <span className="connection-dot" />
-          </span>
+          <span>Free Mine by Nelkor</span>
+          <ExternalLink href="https://github.com/free-mine">
+            Исходный код Фонда
+          </ExternalLink>
         </footer>
       </div>
       {walletPicker && (
@@ -340,7 +222,6 @@ export default function App() {
                     void wallet.connect(option).then(connected => {
                       if (connected) {
                         setWalletPicker(false)
-                        navigate('account')
                       }
                     })
                   }}
@@ -351,7 +232,6 @@ export default function App() {
                     <Wallet size={26} />
                   )}
                   <span>{option.name}</span>
-                  <ArrowUpRight size={18} />
                 </button>
               ))
             )}

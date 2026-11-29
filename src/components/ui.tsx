@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react'
-import { ArrowUpRight, X } from 'lucide-react'
+import { ExternalLink as ExternalLinkIcon, X } from 'lucide-react'
 import { formatUnits } from 'viem'
 
 import { decimal, explorer, shortAddress } from '../lib/format'
@@ -34,7 +34,7 @@ export function ExternalLink({
       rel="noopener noreferrer"
     >
       {children}
-      <ArrowUpRight size={14} aria-hidden="true" />
+      <ExternalLinkIcon size={14} aria-hidden="true" />
       <span className="sr-only"> (в новой вкладке)</span>
     </a>
   )

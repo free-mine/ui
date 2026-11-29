@@ -62,7 +62,7 @@ export function makeSnapshot(): PublicSnapshot {
         entryPrice: '2500000000000000000',
         priceUpdatedAt: '1794513600',
         currentShiftId: '8',
-        dollar: { address: usdc, decimals: 6 },
+        dollar: { address: usdt, decimals: 6 },
         claims: {
           '7:1': {
             miner: account,
